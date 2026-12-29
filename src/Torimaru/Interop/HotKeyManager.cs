@@ -206,8 +206,15 @@ public sealed class HotKeyManager : IDisposable
             return NativeMethods.CallNextHookEx(_printScreenHook, code, wParam, lParam);
         }
 
+        var hookStruct = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
+        if (hookStruct.dwExtraInfo == (UIntPtr)NativeMethods.TorimaruExtraInfo)
+        {
+            // 自分が送ったマスクキー。状態更新・判定の対象外
+            return NativeMethods.CallNextHookEx(_printScreenHook, code, wParam, lParam);
+        }
+
         var message = wParam.ToInt32();
-        var key = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam).vkCode;
+        var key = hookStruct.vkCode;
         var isDown = message is NativeMethods.WM_KEYDOWN or NativeMethods.WM_SYSKEYDOWN;
         var isUp = message is NativeMethods.WM_KEYUP or NativeMethods.WM_SYSKEYUP;
 
@@ -247,6 +254,9 @@ public sealed class HotKeyManager : IDisposable
                     if (!_suppressPrintScreen && _winPrintScreenHandler is { } winHandler)
                     {
                         _suppressPrintScreen = true;
+
+                        // Win 解放でスタートメニューが開かないよう、未割り当てキーを挟む（1回だけ）
+                        NativeMethods.SendMaskKey();
                         _dispatcher.BeginInvoke(new Action(() => InvokeHandler(winHandler)));
                     }
 

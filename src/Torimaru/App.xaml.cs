@@ -230,7 +230,13 @@ public partial class App : Application
             ContextMenuStrip = menu,
         };
 
-        _tray.DoubleClick += (_, _) => _workflow?.ShowWorkspace();
+        _tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == System.Windows.Forms.MouseButtons.Left)
+            {
+                _workflow?.ShowWorkspace();
+            }
+        };
     }
 
     /// <summary>

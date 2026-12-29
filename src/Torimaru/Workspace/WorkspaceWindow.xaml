@@ -81,7 +81,17 @@
                SelectionChanged="OnSelectionChanged"
                MouseDoubleClick="OnItemDoubleClick"
                PreviewMouseLeftButtonDown="OnItemsPreviewMouseLeftButtonDown"
-               PreviewMouseMove="OnItemsPreviewMouseMove">
+               PreviewMouseMove="OnItemsPreviewMouseMove"
+               PreviewMouseRightButtonDown="OnItemsPreviewMouseRightButtonDown"
+               ContextMenuOpening="OnItemsContextMenuOpening">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="ファイルをコピー" Click="OnMenuCopyFile" />
+            <MenuItem Header="パスをコピー" Click="OnMenuCopyPath" />
+            <Separator />
+            <MenuItem Header="編集" Click="OnMenuEdit" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
         <ListBox.ItemTemplate>
           <DataTemplate>
             <Border Padding="6" Margin="0,2" Background="Transparent">

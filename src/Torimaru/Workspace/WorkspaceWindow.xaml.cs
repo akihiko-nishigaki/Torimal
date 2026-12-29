@@ -57,9 +57,53 @@ public partial class WorkspaceWindow : Window
     {
         CancelAutoHide();
         ShowActivated = true;
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
         Show();
+        Topmost = true;
+        Topmost = false;
         Activate();
+        ForceForeground();
         Refresh();
+    }
+
+    /// <summary>Activate で前面にならない場合に、入力スレッドを一時的に結合して前面化する。</summary>
+    private void ForceForeground()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || Interop.NativeMethods.GetForegroundWindow() == hwnd)
+        {
+            return;
+        }
+
+        var foreground = Interop.NativeMethods.GetForegroundWindow();
+        var foregroundThread = foreground == IntPtr.Zero
+            ? 0u
+            : Interop.NativeMethods.GetWindowThreadProcessId(foreground, out _);
+        var currentThread = Interop.NativeMethods.GetCurrentThreadId();
+        var attached = false;
+
+        try
+        {
+            if (foregroundThread != 0 && foregroundThread != currentThread)
+            {
+                attached = Interop.NativeMethods.AttachThreadInput(currentThread, foregroundThread, true);
+            }
+
+            Interop.NativeMethods.BringWindowToTop(hwnd);
+            Interop.NativeMethods.SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attached)
+            {
+                Interop.NativeMethods.AttachThreadInput(currentThread, foregroundThread, false);
+            }
+        }
     }
 
     /// <summary>
@@ -397,6 +441,72 @@ public partial class WorkspaceWindow : Window
             AppLog.Error("ドラッグ操作に失敗", ex);
         }
     }
+
+    // ------------------------------------------------- 右クリックメニュー
+
+    /// <summary>右クリックした項目を選択状態にしてからメニューを出す。</summary>
+    private void OnItemsPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject element
+            && Items.ContainerFromElement(element) is ListBoxItem container)
+        {
+            container.IsSelected = true;
+        }
+    }
+
+    /// <summary>項目の無い余白ではメニューを出さない。</summary>
+    private void OnItemsContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        // キーボード起動（Shift+F10 / アプリキー）は座標が負になる。その場合は選択中の項目で判断する
+        var fromKeyboard = e.CursorLeft < 0 && e.CursorTop < 0;
+        var hasTarget = fromKeyboard ? Selected is not null : FindItem(e.OriginalSource) is not null;
+
+        if (!hasTarget)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnMenuCopyFile(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } item || !File.Exists(item.Path))
+        {
+            return;
+        }
+
+        try
+        {
+            // エクスプローラー等へ貼り付けられるよう、ファイルとしてコピーする
+            var data = new DataObject();
+            data.SetFileDropList(new System.Collections.Specialized.StringCollection { item.Path });
+            Clipboard.SetDataObject(data, copy: true);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException
+                                       or System.Runtime.InteropServices.ExternalException)
+        {
+            AppLog.Error($"ファイルのコピーに失敗: {item.Path}", ex);
+        }
+    }
+
+    private void OnMenuCopyPath(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } item || !File.Exists(item.Path))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(item.Path);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException
+                                       or System.Runtime.InteropServices.ExternalException)
+        {
+            AppLog.Error($"パスのコピーに失敗: {item.Path}", ex);
+        }
+    }
+
+    private void OnMenuEdit(object sender, RoutedEventArgs e) => OpenSelected();
 
     /// <summary>クリックされた視覚要素から、対応する一覧項目を探す。</summary>
     private CaptureItem? FindItem(object? source)

@@ -202,6 +202,50 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool fAttach);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    // ---- キーボード送出（スタートメニュー抑止のマスクキー）----
+    public const uint INPUT_KEYBOARD = 1;
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+
+    /// <summary>未割り当ての仮想キー。Win 解放時にスタートメニューが開くのを防ぐために送る。</summary>
+    public const ushort VK_MASK_KEY = 0xE8;
+
+    /// <summary>Torimaru が送った入力の目印（"TORI"）。フックで素通しにする。</summary>
+    public const int TorimaruExtraInfo = 0x544F5249;
+
+    /// <summary>マスクキー（未割り当てキー）の押下と解放を送る。</summary>
+    public static void SendMaskKey()
+    {
+        INPUT Make(uint flags) => new()
+        {
+            type = INPUT_KEYBOARD,
+            u = new INPUTUNION
+            {
+                ki = new KEYBDINPUT
+                {
+                    wVk = VK_MASK_KEY,
+                    dwFlags = flags,
+                    dwExtraInfo = new IntPtr(TorimaruExtraInfo),
+                },
+            },
+        };
+
+        SendInput(2, [Make(0), Make(KEYEVENTF_KEYUP)], Marshal.SizeOf<INPUT>());
+    }
+
     // ---- カーソル操作とホイール送出（スクロールキャプチャで使う）----
     public const uint INPUT_MOUSE = 0;
     public const uint MOUSEEVENTF_WHEEL = 0x0800;
